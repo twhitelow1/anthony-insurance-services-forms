@@ -1,5 +1,6 @@
 import { isYes, money, num, opts, text, US_STATES, yesNo } from "@/lib/forms/helpers";
-import type { Field, FormDefinition } from "@/lib/forms/types";
+import type { FormDefinition } from "@/lib/forms/types";
+import { eventAdditionalInsuredsFields, quoteRequestFields } from "./shared/event-quote";
 
 /**
  * Martial Arts Single Event Insurance Application.
@@ -7,17 +8,6 @@ import type { Field, FormDefinition } from "@/lib/forms/types";
  * martialartsschoolinsurance.com/martial-arts-event-insurance-application/.
  */
 
-function additionalInsuredFields(n: number): Field[] {
-  return [
-    { type: "content", id: `ai_${n}_heading`, title: `Additional Insured ${n}`, variant: "subheading" },
-    text(`ai_${n}_name`, "Additional Insured Name"),
-    text(`ai_${n}_address`, "Street Address"),
-    text(`ai_${n}_city`, "City", { width: "third" }),
-    { type: "select", id: `ai_${n}_state`, label: "State", options: US_STATES, width: "third" },
-    text(`ai_${n}_zip`, "ZIP Code", { width: "third" }),
-    text(`ai_${n}_relationship`, "Relationship", { placeholder: "e.g. venue of event" }),
-  ];
-}
 
 export const martialArtsEventApplication: FormDefinition = {
   slug: "martial-arts-event-application",
@@ -167,17 +157,9 @@ export const martialArtsEventApplication: FormDefinition = {
     },
     {
       id: "additional_insured",
-      title: "Additional Insured",
-      description: "Leave blank if you don't need an additional insured.",
-      fields: [
-        {
-          type: "content",
-          id: "ai_info",
-          variant: "info",
-          body: "Enter in the name and address of the Additional Insured (i.e. the venue of your event) and type in how this Additional Insured is related to your policy (i.e. venue of event)",
-        },
-        ...[1, 2].flatMap(additionalInsuredFields),
-      ],
+      title: "Additional Insureds",
+      description: "Optional. Skip this section if you have no additional insured requests.",
+      fields: eventAdditionalInsuredsFields(),
     },
     {
       id: "signature",
@@ -193,6 +175,7 @@ export const martialArtsEventApplication: FormDefinition = {
             "Coverage will begin on the date of acceptance or on the date requested, whichever is later. I understand that the premium is fully earned upon policy inception.",
           ],
         },
+        ...quoteRequestFields(),
         { type: "signature", id: "signature", label: "Authorized Electronic Signature", required: true },
       ],
     },

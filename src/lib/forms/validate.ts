@@ -108,13 +108,24 @@ export function validateForm(form: FormDefinition, values: FormValues, opts: Val
  * Remove anything the form doesn't define or that's currently hidden, so a
  * hidden branch the user filled in and then toggled off is never submitted.
  */
+/** The highest entry number with an answer (`${prefix}${n}_…`), at least 1. */
+function filledEntries(values: FormValues, prefix: string, max: number) {
+  let n = 1;
+  for (const [k, v] of Object.entries(values)) {
+    const m = k.startsWith(prefix) ? k.slice(prefix.length).match(/^(\d+)_/) : null;
+    if (m && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) n = Math.max(n, Number(m[1]));
+  }
+  return Math.min(n, max);
+}
+
 export function pruneValues(form: FormDefinition, values: FormValues): FormValues {
   const out: FormValues = {};
   for (const section of form.sections) {
     for (const field of section.fields) {
       if (!isVisible(field, values)) continue;
       if (field.type === "repeat") {
-        out[field.id] = String(repeatCount(values, field.id, field.max));
+        // Applications from before the "+ Add another" button have no count: count their filled entries.
+        out[field.id] = String(values[field.id] === undefined ? filledEntries(values, field.prefix, field.max) : repeatCount(values, field.id, field.max));
       } else if (field.type === "table") {
         const rows = clampRows(values[tableRowCountId(field.id)], field.maxRows);
         out[tableRowCountId(field.id)] = String(rows);
