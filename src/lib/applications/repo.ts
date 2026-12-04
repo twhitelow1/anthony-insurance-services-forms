@@ -192,6 +192,8 @@ export interface SearchParams {
   state?: string;
   /** One kind of application (form slug). */
   form?: string;
+  /** Any of these kinds of application (a category's form slugs). */
+  forms?: string[];
   /** "imported": only ones brought in from Lead Alchemist; "new": only ones made in AIS Connect. */
   origin?: "imported" | "new";
   limit?: number;
@@ -200,13 +202,13 @@ export interface SearchParams {
   order?: "latest" | "account";
 }
 
-type Filters = Pick<SearchParams, "q" | "status" | "state" | "form" | "origin">;
+type Filters = Pick<SearchParams, "q" | "status" | "state" | "form" | "forms" | "origin">;
 
 /**
  * Staff search: full-text over every answer (stemmed, so "trampoline" matches
  * "trampolines"), plus partial matches on reference, name, email, and business.
  */
-function applicationFilters({ q, status, state, form, origin }: Filters) {
+function applicationFilters({ q, status, state, form, forms, origin }: Filters) {
   const where: SQL[] = [];
   const query = q?.trim();
   if (query) {
@@ -224,6 +226,7 @@ function applicationFilters({ q, status, state, form, origin }: Filters) {
   if (status) where.push(eq(applications.status, status));
   if (state) where.push(eq(applications.state, state.toUpperCase()));
   if (form) where.push(eq(applications.formSlug, form));
+  if (forms) where.push(forms.length ? inArray(applications.formSlug, forms) : sql`false`);
   if (origin === "imported") where.push(eq(applications.importedFrom, "lead_alchemist"));
   if (origin === "new") where.push(isNull(applications.importedFrom));
 
@@ -236,9 +239,9 @@ export async function countApplications(params: Filters) {
   return db.$count(applications, applicationFilters(params).where);
 }
 
-export async function searchApplications({ q, status, state, form, origin, limit = 50, offset = 0, order = "latest" }: SearchParams) {
+export async function searchApplications({ q, status, state, form, forms, origin, limit = 50, offset = 0, order = "latest" }: SearchParams) {
   const db = await getDb();
-  const { where, query } = applicationFilters({ q, status, state, form, origin });
+  const { where, query } = applicationFilters({ q, status, state, form, forms, origin });
   const rank = sql<number>`ts_rank(to_tsvector('english', ${applications.searchText}), websearch_to_tsquery('english', ${query ?? ""}))`;
 
   const accountName = sql<string>`coalesce(${schema.clients.name}, ${applications.businessName}, ${applications.applicantName})`;
