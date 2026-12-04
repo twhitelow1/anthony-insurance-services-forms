@@ -181,7 +181,7 @@ export function mockSalesforce(
     usage: () => opts.usage?.() ?? { used: writes.length, max: 15000 },
   };
   const creates = (object?: string) => writes.filter((w) => w.op === "create" && (!object || w.object === object));
-  return { api, records, writes, queries, creates };
+  return { api, records, writes, queries, creates, describes: d };
 }
 
 export function mockGhlLinks() {

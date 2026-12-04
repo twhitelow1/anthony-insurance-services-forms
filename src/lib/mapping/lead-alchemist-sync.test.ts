@@ -10,6 +10,7 @@ const la = vi.hoisted(() => ({
   contacts: new Map<string, { id: string; email?: string; phone?: string; firstName?: string; lastName?: string; businessId?: string | null; companyName?: string; customFields?: unknown; tags?: string[]; type?: string }>(),
   attached: [] as { ids: string[]; businessId: string }[],
   companyProps: new Map<string, Record<string, unknown>>(),
+  contactFields: [] as { id: string; name: string; fieldKey: string; dataType: string }[],
   companyFields: [
     { name: "Program", fieldKey: "business.program", dataType: "SINGLE_OPTIONS", options: [{ key: "gymnastics", label: "Gymnastics" }] },
     { name: "Legal Entity", fieldKey: "business.legal_entity", dataType: "SINGLE_OPTIONS", options: [{ key: "llc", label: "LLC" }] },
@@ -52,7 +53,15 @@ vi.mock("@/lib/ghl/client", async (orig) => {
     },
     upsertGhlLinkFields: async () => ({ missing: [] }),
     updateContact: async (id: string, input: Record<string, unknown>) => {
-      Object.assign(la.contacts.get(id)!, input);
+      const c = la.contacts.get(id)!;
+      const { customFields, ...rest } = input as { customFields?: { id: string; field_value: unknown }[] };
+      Object.assign(c, rest);
+      // Like Lead Alchemist: written custom fields are merged into the contact's, and read back as { id, value }.
+      if (customFields) {
+        const have = new Map(((c.customFields as { id: string; value: unknown }[] | undefined) ?? []).map((f) => [f.id, f.value]));
+        for (const f of customFields) have.set(f.id, f.field_value);
+        c.customFields = [...have].map(([fid, value]) => ({ id: fid, value }));
+      }
       return {};
     },
     createContact: async (input: { email?: string; companyName?: string }) => {
@@ -65,7 +74,7 @@ vi.mock("@/lib/ghl/client", async (orig) => {
       c.tags = [...new Set([...(c.tags ?? []), ...tags])];
       return {};
     },
-    listCustomFields: async () => [],
+    listCustomFields: async () => la.contactFields,
     listBusinessFields: async () => la.companyFields,
     getBusinessProperties: async (id: string) => ({ ...(la.companyProps.get(id) ?? {}) }),
     updateBusinessProperties: async (id: string, props: Record<string, unknown>) => {
@@ -286,12 +295,12 @@ describe("the sync report counts every contact", () => {
 
     // Account Type (full text), client tier and the AIS Connect tags on each contact.
     const ann = la.contacts.get(`ann-${tag}`)!;
-    expect(ann.customFields).toEqual(expect.arrayContaining([{ id: "f-Account Type", field_value: "Past Client" }, { id: "f-Client Tier", field_value: "Primary" }]));
+    expect(ann.customFields).toEqual(expect.arrayContaining([{ id: "f-Account Type", value: "Past Client" }, { id: "f-Client Tier", value: "Primary" }]));
     expect(ann.tags).toEqual(expect.arrayContaining(["ais-connect", "ais-business"]));
     expect(ann.type).toBe("Past Client"); // the built-in Contact Type, which lists the Salesforce Types
     expect(r.notes).toContainEqual(`Count Studio ${tag}: Ann ${tag}: Contact Type set in Lead Alchemist: Past Client`);
     const bea = la.contacts.get((await getContactByEmail(`b.${tag}@gmail.com`))!.ghlContactId!)!;
-    expect(bea.customFields).toEqual(expect.arrayContaining([{ id: "f-Client Tier", field_value: "Secondary" }]));
+    expect(bea.customFields).toEqual(expect.arrayContaining([{ id: "f-Client Tier", value: "Secondary" }]));
 
     // "Contacts in Lead Alchemist" counts the two now in the Company straight away.
     const [row] = (await listAccountDirectory({ q: `Count Studio ${tag}` })).rows;
@@ -354,5 +363,45 @@ describe("Salesforce Account details → Lead Alchemist Company fields", () => {
     expect(la.companyProps.get(company)).toMatchObject({ program: "gymnastics", legal_entity: "llc", number_of_participants: 150 });
     expect(again.notes.join(" ")).toMatch(/Number of Participants 120 → 150/);
     expect(again.notes.join(" ")).toMatch(/Legal Entity: "Partnership" isn't one of its options/);
+  });
+});
+
+describe("Salesforce Account renewal details → Lead Alchemist contacts", () => {
+  it("writes the expiration date (YYYY-MM-DD) and the renewal link onto every linked contact, once", async () => {
+    la.scope = true;
+    la.contactFields = [
+      { id: "cf-ldc", name: "Last Date of Coverage", fieldKey: "contact.last_date_of_coverage", dataType: "DATE" },
+      { id: "cf-fld", name: "FLD Renewal Link", fieldKey: "contact.fld_renewal_link", dataType: "TEXT" },
+      { id: "cf-as", name: "American Specialty Renewal Link", fieldKey: "contact.american_specialty_renewal_link", dataType: "TEXT" },
+    ];
+    const { syncAccountsToLeadAlchemist } = await import("./database");
+    const tag = uniq();
+    const sf = mockSalesforce();
+    sf.describes.Account.fields.push(
+      { name: "Policy_Expiration_Date__c", type: "date", label: "Policy Expiration Date" },
+      { name: "FLD_Renewal_Link__c", type: "url", label: "FLD Renewal Link" },
+      { name: "American_Specialty_Renewal_Link__c", type: "url", label: "American Specialty Renewal Link" },
+    );
+    const { id: sfId } = await sf.api.create("Account", { Name: `Renew Gym ${tag}`, Policy_Expiration_Date__c: "2027-02-28", FLD_Renewal_Link__c: `https://fld.example/renew/${tag}` });
+    const account = await createAccount({ name: `Renew Gym ${tag}`, sfAccountId: sfId });
+    await ensureContact({ clientId: account.id, name: `Ren ${tag}`, email: `r.${tag}@gmail.com` });
+
+    const r = await syncAccountsToLeadAlchemist([account.id], ACTOR, { sf: sf.api, links: LINKS }, { createMissing: true });
+    const person = await getContactByEmail(`r.${tag}@gmail.com`);
+    const contact = la.contacts.get(person!.ghlContactId!)!;
+    expect(contact.customFields).toEqual(
+      expect.arrayContaining([
+        { id: "cf-ldc", value: "2027-02-28" },
+        { id: "cf-fld", value: `https://fld.example/renew/${tag}` },
+      ]),
+    );
+    expect(JSON.stringify(contact.customFields)).not.toContain("cf-as");
+    expect(r.notes.join(" ")).toMatch(/renewal details updated on 1 Lead Alchemist contact\(s\): Last Date of Coverage \(empty\) → 2027-02-28/);
+    expect((await listClientEvents(account.id)).some((e) => e.type === "la_contact_renewal_updated")).toBe(true);
+
+    // Already in step: the next sync writes nothing.
+    const again = await syncAccountsToLeadAlchemist([account.id], ACTOR, { sf: sf.api, links: LINKS });
+    expect(again.notes.join(" ")).not.toMatch(/renewal details updated/);
+    la.contactFields = [];
   });
 });
