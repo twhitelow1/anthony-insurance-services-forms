@@ -190,6 +190,7 @@ Today staff can download an Outlook draft to the carrier with the filled PDF att
   - **Unfinished applications:** started but never submitted. **Trigger built (E):** these contacts are tagged `app-started` in Lead Alchemist. The workflow itself is still to be built there.
   - **Quoted but not bound:** its own sequence.
 - Timing: follow-ups on **days 1, 3, 7 and 30**, plus **renewal reminders 60 and 30 days** before expiration.
+- **Renewal data on the contact — built 2026-12-04:** every Lead Alchemist sync fills the contact's **Last Date of Coverage** (from Salesforce Policy Expiration Date) and **Renewal Link** (FLD or AmerSpec renewal link), which the renewal reminder call agent and renewal workflows read. Needs Read Access to FLD Renewal Link in Salesforce for FLD clients.
 
 ## 🟡 15. AI agents
 **Decided**

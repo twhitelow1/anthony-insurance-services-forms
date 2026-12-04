@@ -1,5 +1,6 @@
 import "server-only";
 import { pushCompanyFields } from "@/lib/ghl/company-fields";
+import { pushContactRenewalFields } from "@/lib/ghl/renewal-fields";
 import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import type { Client, Contact } from "@/lib/db/schema";
@@ -407,6 +408,23 @@ export async function syncAccountsToLeadAlchemist(
           result.notes.push(...f.skipped.map((n) => `${account.name}: Company field not filled in: ${n}`));
         } catch (err) {
           result.notes.push(`${account.name}: Company details weren't filled in: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (deps.sf && account.sfAccountId && people.length) {
+        // Renewal facts onto each contact (Last Date of Coverage, Renewal Link) for the renewal call agent.
+        try {
+          const linked = (await db.select({ id: schema.contacts.ghlContactId }).from(schema.contacts).where(eq(schema.contacts.clientId, account.id)))
+            .map((c) => c.id)
+            .filter((id): id is string => !!id);
+          const rf = await pushContactRenewalFields(deps.sf, account.sfAccountId, linked);
+          if (rf.changed.length) {
+            const summary = `${[...new Set(rf.changed.map((c) => `${c.field} → ${c.to}`))].join("; ")} on ${new Set(rf.changed.map((c) => c.contactId)).size} contact(s)`;
+            result.notes.push(`${account.name}: renewal details updated from Salesforce: ${summary}.`);
+            await addClientEvent(account.id, "la_contact_renewal_updated", actor, { message: `Lead Alchemist renewal details updated from Salesforce: ${summary}` });
+          }
+          result.notes.push(...rf.notes.map((n) => `${account.name}: ${n}`));
+        } catch (err) {
+          result.notes.push(`${account.name}: renewal details weren't filled in: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       if (!r.tally.failed && !skippedOf(r.tally)) result.done++;
