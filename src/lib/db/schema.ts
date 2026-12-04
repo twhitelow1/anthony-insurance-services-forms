@@ -424,6 +424,7 @@ export type ClientEventType =
   | "imported"
   | "la_company_linked"
   | "la_company_updated"
+  | "la_contact_renewal_updated"
   | "duplicate_resolved"
   | "sf_sync_paused"
   | "sf_sync_resumed"
