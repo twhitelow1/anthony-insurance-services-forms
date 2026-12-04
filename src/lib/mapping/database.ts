@@ -1,5 +1,6 @@
 import "server-only";
 import { pushCompanyFields } from "@/lib/ghl/company-fields";
+import { pushRenewalFields } from "@/lib/ghl/renewal-sync";
 import { and, asc, count, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import type { Client, Contact } from "@/lib/db/schema";
@@ -407,6 +408,27 @@ export async function syncAccountsToLeadAlchemist(
           result.notes.push(...f.skipped.map((n) => `${account.name}: Company field not filled in: ${n}`));
         } catch (err) {
           result.notes.push(`${account.name}: Company details weren't filled in: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      if (deps.sf && account.sfAccountId && !opts.companyOnly) {
+        // The policy expiration date and renewal link onto each person (for the renewal-reminder agent).
+        try {
+          const linked = (await db.select().from(schema.contacts).where(eq(schema.contacts.clientId, account.id)))
+            .filter((p) => p.ghlContactId && (!opts.contactIds || opts.contactIds.includes(p.id)))
+            .map((p) => p.ghlContactId!);
+          if (linked.length) {
+            const rr = await pushRenewalFields(deps.sf, account.sfAccountId, linked);
+            const changed = rr.contacts.filter((c) => c.changes.length);
+            if (changed.length) {
+              const what = changed[0].changes.map((c) => `${c.field} ${c.from} → ${c.to}`).join("; ");
+              result.notes.push(`${account.name}: renewal details updated on ${changed.length} Lead Alchemist contact(s): ${what}.`);
+              await addClientEvent(account.id, "la_contact_renewal_updated", actor, { message: `Renewal details updated in Lead Alchemist from Salesforce: ${what}` });
+            }
+            const skipped = [...new Set(rr.contacts.flatMap((c) => c.skipped))];
+            result.notes.push(...skipped.map((n) => `${account.name}: renewal field not filled in: ${n}`));
+          }
+        } catch (err) {
+          result.notes.push(`${account.name}: renewal details weren't filled in: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       if (!r.tally.failed && !skippedOf(r.tally)) result.done++;
