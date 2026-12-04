@@ -1,5 +1,6 @@
 import { isYes, num, opts, text, US_STATES, yesNo } from "@/lib/forms/helpers";
-import type { Field, FormDefinition } from "@/lib/forms/types";
+import type { FormDefinition } from "@/lib/forms/types";
+import { eventAdditionalInsuredsFields, quoteRequestFields } from "./shared/event-quote";
 
 /**
  * Sport Event Insurance Application — martial arts tournaments, sports teams/leagues
@@ -11,24 +12,6 @@ import type { Field, FormDefinition } from "@/lib/forms/types";
  * are copied to the Lead Alchemist contact.
  */
 
-function additionalInsured(n: 1 | 2): Field[] {
-  const suffix = n === 1 ? "" : " #02";
-  const p = `ai_${n}`;
-  return [
-    {
-      type: "content",
-      id: `${p}_heading`,
-      variant: "subheading",
-      title: n === 1 ? "Additional Insured" : "Insured #02",
-    },
-    text(`${p}_name`, `Insured Name${suffix}`),
-    text(`${p}_address`, `Insured Street Address${suffix}`),
-    text(`${p}_city`, `Insured City${suffix}`, { width: "third" }),
-    { type: "select", id: `${p}_state`, label: `Insured State${suffix}`, options: US_STATES, width: "third" },
-    text(`${p}_zip`, `Insured ZIP Code${suffix}`, { width: "third" }),
-    text(`${p}_relationship`, `Insured Relationship${suffix}`),
-  ];
-}
 
 export const sportEventApplication: FormDefinition = {
   slug: "sport-event-application",
@@ -212,9 +195,9 @@ export const sportEventApplication: FormDefinition = {
     },
     {
       id: "additional_insured",
-      title: "Additional Insured",
-      description: "Leave blank if you don't need an additional insured.",
-      fields: [...additionalInsured(1), ...additionalInsured(2)],
+      title: "Additional Insureds",
+      description: "Optional. Skip this section if you have no additional insured requests.",
+      fields: eventAdditionalInsuredsFields(),
     },
     {
       id: "signature",
@@ -230,6 +213,7 @@ export const sportEventApplication: FormDefinition = {
             "Coverage will begin on the date of acceptance or on the date requested, whichever is later. I understand that the premium is fully earned upon policy inception.",
           ],
         },
+        ...quoteRequestFields(),
         { type: "signature", id: "signature", label: "Authorized Electronic Signature", required: true },
       ],
     },

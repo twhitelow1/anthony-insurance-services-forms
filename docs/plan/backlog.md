@@ -217,6 +217,7 @@ Today staff can download an Outlook draft to the carrier with the filled PDF att
 - ✅ AIS Connect API and MCP connector for Lead Alchemist Ask AI (start applications with a sign link, look up, change status, add notes).
 - ⬜ Idea (later, low priority): email change requests to an AIS Connect inbox (e.g. a Resend receiving address); each request becomes a draft PR with a preview link, live only after Todd says merge.
 - ✅ Sport event and single event forms: same questions, AIS and martial arts branding (each shows its own logo from its link).
+- 🟡 Sport event forms (AIS and martial arts) as quote requests: Additional Insureds as on LARP/fitness (add another, separate address, no email, three unticked endorsements, $100 fees as review requests) and a required "request for a quote, does not bind coverage" acknowledgment. Built 2026-12-04; preview only until the client approves.
 - ✅ Test submissions don't email the applicant.
 - ⬜ Duplicate accounts found in the call: staff merge them with Compare & merge and set the current owner as primary contact.
 - ⬜ Ideas from the call (not started): policies bought outside the forms still entered in Salesforce by hand; follow-up for new leads who don't re-engage; attaching PDFs to Salesforce from AIS Connect instead of from Outlook; Salesforce storage running low.
