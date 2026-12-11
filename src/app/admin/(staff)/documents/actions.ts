@@ -5,12 +5,13 @@ import { redirect } from "next/navigation";
 import { forms } from "@/forms";
 import { requireStaff } from "@/lib/auth/session";
 import { LIBRARY_TYPES, MAX_LIBRARY_BYTES, addLibraryFile, deleteLibraryFile, getLibraryFile, updateLibraryFile } from "@/lib/library";
+import { isResourceTarget } from "@/lib/resources";
 
 const back = (q: string) => redirect(`/admin/documents?${q}`);
 const fail = (message: string): never => back(`error=${encodeURIComponent(message)}`);
 const text = (fd: FormData, name: string, max = 300) => String(fd.get(name) ?? "").trim().slice(0, max);
 /** Only real form slugs. */
-const slugs = (fd: FormData) => fd.getAll("forms").map(String).filter((s) => s in forms);
+const slugs = (fd: FormData) => fd.getAll("forms").map(String).filter((s) => s in forms || isResourceTarget(s));
 
 export async function uploadLibraryFileAction(formData: FormData) {
   const staff = await requireStaff("/admin/documents");

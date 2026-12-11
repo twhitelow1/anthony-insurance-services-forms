@@ -53,6 +53,8 @@ interface BaseField {
    * sees it but can't type in it; it's recalculated on the server before saving.
    */
   compute?: (values: FormValues) => string | undefined;
+  /** Extra rule using other answers (e.g. end date not before start date): an error message, or null. */
+  check?: (value: string, values: FormValues) => string | null;
 }
 
 /** A popup shown when the applicant picks `when`. */

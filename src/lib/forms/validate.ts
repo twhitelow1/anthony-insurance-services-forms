@@ -32,6 +32,13 @@ export function declined(field: InputField, values: FormValues) {
 }
 
 export function validateField(field: InputField, values: FormValues): string | null {
+  const err = baseCheck(field, values);
+  if (err || !field.check) return err;
+  const value = values[field.id];
+  return isEmpty(value) || Array.isArray(value) ? null : field.check(value!.trim(), values);
+}
+
+function baseCheck(field: InputField, values: FormValues): string | null {
   const value = values[field.id];
   if (isEmpty(value)) return field.required ? REQUIRED_MESSAGE : null;
   const decline = declined(field, values);

@@ -10,32 +10,115 @@ import type { Field, FormDefinition, FormValues } from "@/lib/forms/types";
  * are copied to the Lead Alchemist contact.
  */
 
-const sessionCount = (v: FormValues) => Number(v.session_count ?? 0);
+const SESSION_MAX = 10;
+const SESSION_COUNT = "session_count";
+const AI_MAX = 10;
+const AI_COUNT = "ai_count";
+const str = (v: FormValues[string]) => (typeof v === "string" ? v.trim() : "");
 
+/** Calendar days from start to end, both included; null unless both are dates and end isn't before start. */
+export function sessionDays(start: string, end: string): number | null {
+  const a = Date.parse(`${start}T00:00:00Z`);
+  const b = Date.parse(`${end}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end) || Number.isNaN(a) || Number.isNaN(b) || b < a) return null;
+  return Math.round((b - a) / 86_400_000) + 1;
+}
+
+/** Session n: #1 always; the next ones after "+ Add Another Session". Older applications picked a count from a list. */
 function sessionFields(n: number): Field[] {
-  const showIf = (v: FormValues) => sessionCount(v) >= n;
-  const suffix = n === 1 ? "" : ` ${n}`;
+  const p = `session_${n}`;
+  const shown = (v: FormValues) => n === 1 || Number(v[SESSION_COUNT] ?? 0) >= n;
+  const had = (id: string) => (v: FormValues) => shown(v) && !!v[id];
+  const days = (v: FormValues) => sessionDays(str(v[`${p}_start`]), str(v[`${p}_end`]));
   return [
-    { type: "content", id: `session_${n}_heading`, title: `Session ${n}`, variant: "subheading", showIf },
-    text(`session_${n}_name`, `Camp / Clinic${n === 1 ? "" : " Session" + suffix}`, { required: true, showIf }),
-    { type: "date", id: `session_${n}_date`, label: `Date – Camp / Clinic${n === 1 ? "" : " Session" + suffix}`, required: true, showIf, width: "half" },
-    text(`session_${n}_duration`, `Duration – Camp / Clinic Session${suffix}`, { required: true, showIf, width: "half" }),
-    num(`session_${n}_youth`, `Number of Youth Participants – Camp / Clinic Session${suffix}`, { required: true, showIf, width: "half" }),
-    num(`session_${n}_adult`, `Number of Adult Participants – Camp / Clinic Session${suffix}`, { required: true, showIf, width: "half" }),
+    { type: "content", id: `${p}_heading`, title: `Camp / Clinic Session ${n}`, variant: "subheading", showIf: shown, removes: { repeat: SESSION_COUNT, prefix: "session_", entry: n } },
+    text(`${p}_name`, "Camp / Clinic Session Name", { required: true, showIf: shown }),
+    // Earlier applications: one date and a typed duration.
+    { type: "date", id: `${p}_date`, label: "Date – Camp / Clinic (earlier applications)", showIf: had(`${p}_date`), width: "half" },
+    text(`${p}_duration`, "Duration – Camp / Clinic Session (earlier applications)", { showIf: had(`${p}_duration`), width: "half" }),
+    { type: "date", id: `${p}_start`, label: "Camp/Clinic Start Date", required: true, showIf: shown, width: "half" },
+    {
+      type: "date",
+      id: `${p}_end`,
+      label: "Camp/Clinic End Date",
+      required: true,
+      showIf: shown,
+      width: "half",
+      check: (end, v) => (str(v[`${p}_start`]) && end < str(v[`${p}_start`]) ? "The end date can't be before the start date." : null),
+    },
+    yesNo(`${p}_consecutive`, "Are the camp/clinic dates consecutive?", { showIf: shown }),
+    text(`${p}_days`, "Number of Coverage Days", {
+      showIf: (v) => shown(v) && v[`${p}_consecutive`] === "Yes",
+      hint: "Worked out from the start and end dates, both days included.",
+      width: "half",
+      compute: (v) => {
+        const d = days(v);
+        return d ? String(d) : undefined;
+      },
+    }),
+    num(`${p}_days_needed`, "Number of Days Coverage Is Needed", {
+      required: true,
+      min: 1,
+      width: "half",
+      showIf: (v) => shown(v) && v[`${p}_consecutive`] === "No",
+      tooltip: "Enter the total number of days coverage is needed within the camp/clinic session dates provided.",
+      check: (n, v) => {
+        const d = days(v);
+        return d !== null && Number(n) > d ? `Can't be more than ${d} day${d === 1 ? "" : "s"}, the calendar days from the start date to the end date.` : null;
+      },
+    }),
+    num(`${p}_youth`, "Number of Youth Participants", { required: true, showIf: shown, width: "half" }),
+    num(`${p}_adult`, "Number of Adult Participants", { required: true, showIf: shown, width: "half" }),
   ];
 }
 
-function additionalInsured(n: 1 | 2): Field[] {
-  const suffix = n === 1 ? "" : " #02";
+const AI_RELATIONSHIPS = opts(
+  "Landlord / Property Owner",
+  "Camp or Clinic Venue",
+  "School / School District",
+  "Sports Facility",
+  "City / Municipality / Parks Department",
+  "Sponsoring Organization",
+  "Other – Please Specify",
+);
+
+/** Older applications (no Yes/No question) show the insureds they filled in. */
+const hadInsureds = (v: FormValues) => Object.keys(v).some((k) => /^ai_\d+_/.test(k) && !!v[k]);
+const wantsInsureds = (v: FormValues) => v.ai_needed === "Yes" || (v.ai_needed === undefined && hadInsureds(v));
+
+/** Additional Insured n, shown after "Yes"; #1 first, the next after "+ Add Another Additional Insured". */
+function additionalInsured(n: number): Field[] {
   const p = `ai_${n}`;
+  const shown = (v: FormValues) =>
+    wantsInsureds(v) && (n === 1 || (v[AI_COUNT] === undefined ? Object.keys(v).some((k) => k.startsWith(`${p}_`) && !!v[k]) : Number(v[AI_COUNT]) >= n));
+  const had = (id: string) => (v: FormValues) => shown(v) && !!v[id];
+  // After "Yes", every field; on an older application, the ones it filled in.
+  const asked = (v: FormValues) => shown(v) && v.ai_needed === "Yes";
+  const field = (id: string) => (v: FormValues) => asked(v) || had(id)(v);
   return [
-    { type: "content", id: `${p}_heading`, variant: "subheading", title: `Additional Insured${n === 1 ? "" : " #02"}` },
-    text(`${p}_name`, `Insured Name${suffix}`),
-    text(`${p}_address`, `Insured Street Address${suffix}`),
-    text(`${p}_city`, `Insured City${suffix}`, { width: "third" }),
-    { type: "select", id: `${p}_state`, label: `Insured State${suffix}`, options: US_STATES, width: "third" },
-    text(`${p}_zip`, `Insured ZIP Code${suffix}`, { width: "third" }),
-    text(`${p}_relationship`, `Insured Relationship${suffix}`),
+    { type: "content", id: `${p}_heading`, title: `Additional Insured #${n}`, variant: "subheading", showIf: shown, removes: { repeat: AI_COUNT, prefix: "ai_", entry: n } },
+    text(`${p}_name`, "Legal Name", { required: true, showIf: field(`${p}_name`) }),
+    // Earlier applications: the address in one field and a typed relationship.
+    text(`${p}_address`, "Insured Street Address (earlier applications)", { showIf: had(`${p}_address`) }),
+    text(`${p}_relationship`, "Insured Relationship (earlier applications)", { showIf: had(`${p}_relationship`) }),
+    text(`${p}_street`, "Mailing Address", { required: true, showIf: field(`${p}_street`) }),
+    text(`${p}_city`, "City", { required: true, width: "third", showIf: field(`${p}_city`) }),
+    { type: "select", id: `${p}_state`, label: "State", options: US_STATES, required: true, width: "third", showIf: field(`${p}_state`) },
+    text(`${p}_zip`, "ZIP Code", { required: true, width: "third", showIf: field(`${p}_zip`) }),
+    { type: "select", id: `${p}_relationship_type`, label: "Relationship", options: AI_RELATIONSHIPS, required: true, width: "half", showIf: asked },
+    text(`${p}_relationship_details`, "Please specify the relationship", {
+      required: true,
+      width: "half",
+      showIf: (v) => asked(v) && v[`${p}_relationship_type`] === "Other – Please Specify",
+    }),
+    {
+      type: "checkboxes",
+      id: `${p}_endorsements`,
+      label: "Required Endorsements",
+      options: opts("Standard Additional Insured", "Primary and Noncontributory (PNC)", "Waiver of Subrogation (WOS)"),
+      tooltip: "Please refer to your facility rental or contractual agreement to determine which endorsements are required.",
+      showIf: asked,
+    },
   ];
 }
 
@@ -70,7 +153,7 @@ export const campClinicApplication: FormDefinition = {
           placeholder: "www.example.com",
           ghl: { standard: "website" },
         },
-        { type: "content", id: "address_heading", variant: "subheading", title: "Address" },
+        { type: "content", id: "address_heading", variant: "subheading", title: "Mailing Address" },
         text("mailing_address", "Street Address", { required: true, ghl: { standard: "address1" } }),
         text("mailing_city", "City", { required: true, width: "half", ghl: { standard: "city" } }),
         {
@@ -82,7 +165,6 @@ export const campClinicApplication: FormDefinition = {
           width: "half",
           ghl: { standard: "state" },
         },
-        text("mailing_country", "Country", { required: true, width: "half", placeholder: "United States" }),
         text("mailing_postal_code", "Postal Code", { required: true, width: "half", ghl: { standard: "postalCode" } }),
       ],
     },
@@ -90,6 +172,20 @@ export const campClinicApplication: FormDefinition = {
       id: "coverage",
       title: "Coverage Details",
       fields: [
+        {
+          type: "content",
+          id: "prior_approval_notice",
+          variant: "notice",
+          title: "PLEASE NOTE – ACTIVITIES REQUIRING PRIOR APPROVAL:",
+          body: "Before/After School Programs, Camps with Horseback Riding, Camps with Amusement Park or Water Park exposures, Sport Instruction Facilities & Adult Soccer Tournaments are excluded unless approved by the insurance carrier. Additional underwriting will apply.",
+        },
+        {
+          type: "content",
+          id: "ineligible_notice",
+          variant: "notice",
+          title: "PLEASE NOTE – INELIGIBLE ACTIVITIES:",
+          body: "High Ropes Courses, Zip Lines, Trampolines, Mechanical Bulls, Rock Climbing, Firearms/Riflery, White Water Rafting, Gymnastics, Jet Skis, Motorized Boats, ATVs, Water Skiing/Boarding, Fire Dancing, Bungee Jumping and Activities outside of the U.S. are not eligible for coverage.",
+        },
         text("camp_name", "Name of Camp / Clinic", { required: true }),
         {
           type: "date",
@@ -121,24 +217,13 @@ export const campClinicApplication: FormDefinition = {
         },
         {
           type: "content",
-          id: "eligibility_notice",
-          variant: "notice",
-          body: [
-            "PLEASE NOTE: Before/After School Programs, Camps with Horseback Riding, Camps with Amusement Park or Water Park exposures, Sport Instruction Facilities & Adult Soccer Tournaments are excluded unless approved by carrier. Additional underwriting will apply.",
-            "PLEASE NOTE INELIGIBLE ACTIVITY TYPES: High Ropes Courses, Zip Lines, Trampolines, Mechanical Bulls, Rock Climbing, Firearms/Riflery, White Water Rafting, Gymnastics, Jet Skis, Motorized Boats, ATVs, Water Skiing/Boarding, Fire Dancing, Bungee Jumping and Activities outside of the U.S. are not eligible for coverage.",
-          ],
+          id: "sessions_heading",
+          variant: "subheading",
+          title: "Camp / Clinic Sessions",
+          body: "Enter the details for each camp or clinic session separately.",
         },
-        {
-          type: "select",
-          id: "session_count",
-          label: "How many camp sessions do you want to cover?",
-          options: opts("1", "2", "3", "4", "5"),
-          required: true,
-          width: "half",
-          tooltip: "Please enter the details for each individual Camp or Clinic session separately.",
-          hint: "Select the number of Camp / Clinic sessions to display the required fields below.",
-        },
-        ...[1, 2, 3, 4, 5].flatMap(sessionFields),
+        ...Array.from({ length: SESSION_MAX }, (_, i) => sessionFields(i + 1)).flat(),
+        { type: "repeat", id: SESSION_COUNT, addLabel: "+ Add Another Session", prefix: "session_", max: SESSION_MAX },
         yesNo("overnight_participants", "Does your camp/clinic participants staying overnight?:", { required: false }),
         {
           type: "textarea",
@@ -153,10 +238,10 @@ export const campClinicApplication: FormDefinition = {
       title: "Liability Questionnaire",
       fields: [
         yesNo("waiver_system", "Do you utilize a waiver system?", {
-          hint: "Need a copy of a waiver? https://anthonyinsuranceservices.com/wp-content/uploads/2014/03/ReleaseandWaiver.pdf",
+          hint: "Need help creating a participant waiver? View our [Sample Liability Waiver & Waiver Creation Guide](/resources/waiver) for resources to help you develop a waiver for your camp or clinic.",
         }),
         yesNo("risk_management_plan", "Do you have a Risk Management Plan?", {
-          hint: "If you do not yet have such a plan in place, see our Guide to Risk Management: https://anthonyinsuranceservices.com/wp-content/uploads/2014/03/GuideToRiskManagement.pdf",
+          hint: "Need help developing a risk management plan? View our [Guide to Risk Management](/resources/risk-management) for assistance developing written safety policies, procedures and emergency response plans for your camp or clinic.",
         }),
         yesNo("prior_cancelled", "Has prior coverage been cancelled or non-renewed?"),
         {
@@ -191,15 +276,40 @@ export const campClinicApplication: FormDefinition = {
     },
     {
       id: "additional_insured",
-      title: "Additional Insured",
-      description: "Leave blank if you don't need an additional insured.",
-      fields: [...additionalInsured(1), ...additionalInsured(2)],
+      title: "Additional Insureds",
+      fields: [
+        {
+          type: "content",
+          id: "ai_info",
+          variant: "info",
+          bodyStyle: "paragraphs",
+          body: [
+            "If your camp or clinic is being held at a rented facility, school, sports complex, park or other venue, you may be required to name the property owner, landlord, facility or sponsoring organization as an Additional Insured on your insurance policy.",
+            "Please refer to your rental, facility use or contractual agreement for any specific insurance requirements, including required endorsements.",
+            "We recommend listing any required Additional Insureds now so they can be included in your initial quote. You may also request Additional Insureds at a later date; however, additional premium may apply depending on the type of endorsement requested.",
+          ],
+        },
+        {
+          type: "radio",
+          id: "ai_needed",
+          label: "Do you need to name any Additional Insureds on your policy?",
+          options: [
+            { label: "Yes – I have a facility, venue, landlord or other organization that needs to be listed.", value: "Yes" },
+            { label: "No – I do not need to list any Additional Insureds at this time.", value: "No" },
+          ],
+          stacked: true,
+          required: true,
+          // Older applications never answered it.
+          showIf: (v) => v.ai_needed !== undefined || !hadInsureds(v),
+        },
+        ...Array.from({ length: AI_MAX }, (_, i) => additionalInsured(i + 1)).flat(),
+        { type: "repeat", id: AI_COUNT, addLabel: "+ Add Another Additional Insured", prefix: "ai_", max: AI_MAX, showIf: (v) => v.ai_needed === "Yes" },
+      ],
     },
     {
-      id: "additional_info",
-      title: "Additional Information",
+      id: "coverage_selections",
+      title: "Coverage Selections",
       fields: [
-        text("how_did_you_hear", "How did you hear about us?", { required: true }),
         {
           type: "content",
           id: "optional_coverages_heading",
@@ -210,6 +320,8 @@ export const campClinicApplication: FormDefinition = {
           type: "radio",
           id: "hnoa_coverage",
           label: "Hired and Non-Owned Automobile Liability Coverage.",
+          tooltip:
+            "Provides liability protection for your business arising from the use of rented, hired or personally owned vehicles used for camp or clinic business purposes. This may include employees using their personal vehicles to pick up supplies or run business-related errands. This coverage does not replace personal or commercial auto insurance or cover physical damage to vehicles. Coverage is subject to the applicable policy terms, conditions and exclusions.",
           options: opts(
             "None",
             "$150,000 Limit (additional premium = $225.00)",
@@ -221,6 +333,8 @@ export const campClinicApplication: FormDefinition = {
           type: "radio",
           id: "sexual_abuse_coverage",
           label: "Sexual Abuse and Molestation Liability Coverage",
+          tooltip:
+            "Provides liability protection for your business against covered claims arising from alleged abuse or molestation. This coverage is particularly important for camps and clinics working with minors. Please review your facility rental, venue or contractual agreements for any required coverage limits. Coverage is subject to the applicable policy terms, conditions and exclusions.",
           options: opts("None", "$100,000 Limit (additional premium = $1,000.00)"),
         },
         {
@@ -231,18 +345,16 @@ export const campClinicApplication: FormDefinition = {
           tooltip:
             "Medical Expense Coverage pays for costs incurred by an individual on your premise who is not an athletic participant (i.e. parent of child, postal service worker, etc.) regardless of who is at fault.",
         },
-        {
-          type: "content",
-          id: "equipment_coverage",
-          variant: "info",
-          title: "Equipment Coverage",
-          body: "Equipment Coverage is available but subject to additional underwriting. To request a quote, please submit an online application. The following link will take you to the Equipment Coverage Application: Equipment Coverage",
-        },
       ],
     },
     {
+      id: "additional_info",
+      title: "Additional Information",
+      fields: [text("how_did_you_hear", "How did you hear about us?", { required: true })],
+    },
+    {
       id: "signature",
-      title: "Acknowledgement & Signatures",
+      title: "Terms and Conditions",
       fields: [
         {
           type: "content",
@@ -252,6 +364,20 @@ export const campClinicApplication: FormDefinition = {
             "Any person who knowingly presents a false or fraudulent claim for payment of a loss or benefit or knowingly provides false information in an application for insurance may be guilty of a crime and may be subject to civil fines and criminal penalties. I certify that the above information is true and coverage is not in force until accepted by Anthony Insurance Services, Inc. Coverage is subject to the receipt of payment of the required premium by Anthony Insurance Services, Inc.",
             "Coverage will begin on the date of acceptance or on the date requested, whichever is later. I understand that the premium is fully earned upon policy inception.",
           ],
+        },
+        {
+          type: "content",
+          id: "equipment_statement",
+          variant: "notice",
+          title: "Contents and Equipment Coverage",
+          body: "I understand that coverage for my organization's business personal property, contents and equipment is not included in the insurance coverage offered through this application.",
+        },
+        {
+          type: "checkboxes",
+          id: "terms_acknowledged",
+          label: "Acknowledgment",
+          options: opts("I have read and accept the Terms and Conditions above, including the Contents and Equipment Coverage statement."),
+          required: true,
         },
         { type: "signature", id: "signature", label: "Authorized Electronic Signature", required: true },
       ],

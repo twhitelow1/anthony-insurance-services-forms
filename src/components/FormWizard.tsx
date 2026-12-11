@@ -6,6 +6,7 @@ import { type FieldErrors, declined, isVisible, pruneValues, validateSection, vi
 import { type FormValue, type FormValues, type InputField, type Option, type RepeatControl, isInputField, removeRepeatEntry, repeatCount } from "@/lib/forms/types";
 import { Content, FieldInput, TableInput } from "./Fields";
 import { APPLICANT_PORTAL_LINKS } from "@/forms/config";
+import { BrandContext } from "./RichText";
 
 type Status =
   | { kind: "idle" }
@@ -45,7 +46,7 @@ interface Popup {
  * `canTest`: the viewer is signed-in staff, so the testing-mode switch is offered.
  * The server checks the session again before honouring it.
  */
-export function FormWizard({ slug, edit, canTest = false }: { slug: string; edit?: EditMode; canTest?: boolean }) {
+export function FormWizard({ slug, edit, canTest = false, brand }: { slug: string; edit?: EditMode; canTest?: boolean; brand?: string }) {
   const form = getForm(slug)!;
   const [values, setValuesState] = useState<FormValues>(edit?.initial ?? {});
   const [step, setStep] = useState(0);
@@ -364,6 +365,7 @@ export function FormWizard({ slug, edit, canTest = false }: { slug: string; edit
   }
 
   return (
+    <BrandContext.Provider value={brand}>
     <div ref={rootRef}>
       <div ref={topRef} className="scroll-mt-4" />
 
@@ -555,6 +557,7 @@ export function FormWizard({ slug, edit, canTest = false }: { slug: string; edit
       </form>
       {popup && <AnswerPopup popup={popup} onClose={() => setPopup(null)} />}
     </div>
+    </BrandContext.Provider>
   );
 }
 
