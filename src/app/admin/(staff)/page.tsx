@@ -7,6 +7,7 @@ import { requireStaff } from "@/lib/auth/session";
 import { countApplications, searchApplications } from "@/lib/applications/repo";
 import { STATUSES, STATUS_KEYS, isStatus } from "@/lib/applications/status";
 import { clientPath } from "@/lib/applications/links";
+import { categoriesFor, categorySlugs } from "@/lib/forms/categories";
 
 export const metadata = { title: "Applications | AIS Connect" };
 
@@ -19,12 +20,16 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
   const form = typeof sp.form === "string" && forms[sp.form] ? sp.form : undefined;
   const origin = sp.origin === "imported" || sp.origin === "new" ? sp.origin : undefined;
   const formOptions = Object.values(forms).sort((a, b) => a.title.localeCompare(b.title));
+  const allSlugs = Object.keys(forms);
+  const categories = categoriesFor(allSlugs);
+  const category = typeof sp.category === "string" && categorySlugs(sp.category, allSlugs) ? sp.category : undefined;
+  const categoryForms = categorySlugs(category, allSlugs);
   const paging = pageState(sp);
   const [results, total] = await Promise.all([
-    searchApplications({ q, status, form, origin, order, limit: paging.pageSize, offset: paging.offset }),
-    countApplications({ q, status, form, origin }),
+    searchApplications({ q, status, form, forms: categoryForms, origin, order, limit: paging.pageSize, offset: paging.offset }),
+    countApplications({ q, status, form, forms: categoryForms, origin }),
   ]);
-  const href = pageHref("/admin", { q: q || undefined, status, form, origin, view: order === "account" ? "accounts" : undefined });
+  const href = pageHref("/admin", { q: q || undefined, status, category, form, origin, view: order === "account" ? "accounts" : undefined });
 
   return (
     <div>
@@ -38,7 +43,7 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
       {typeof sp.deleted === "string" && (
         <p className="callout mb-6 text-sm" role="status">Application {sp.deleted} was deleted.</p>
       )}
-      <form className="card mb-6 grid gap-3 !p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" role="search">
+      <form className="card mb-6 grid gap-3 !p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto]" role="search">
         <label className="sr-only" htmlFor="q">Search applications</label>
         <input id="q" name="q" defaultValue={q} className="input !py-3 !text-lg sm:col-span-2 lg:col-span-full" placeholder='e.g. "trampoline" Austin, AIS-7K3Q, jane@…' />
         <label className="sr-only" htmlFor="status">Status</label>
@@ -48,10 +53,17 @@ export default async function AdminHome({ searchParams }: PageProps<"/admin">) {
             <option key={s} value={s}>{STATUSES[s].label}</option>
           ))}
         </select>
+        <label className="sr-only" htmlFor="category">Category</label>
+        <select id="category" name="category" defaultValue={category ?? ""} className="input">
+          <option value="">All categories</option>
+          {categories.map((c) => (
+            <option key={c.key} value={c.key}>{c.label}</option>
+          ))}
+        </select>
         <label className="sr-only" htmlFor="form">Kind of application</label>
         <select id="form" name="form" defaultValue={form ?? ""} className="input">
           <option value="">All kinds of application</option>
-          {formOptions.map((f) => (
+          {formOptions.filter((f) => !categoryForms || categoryForms.includes(f.slug)).map((f) => (
             <option key={f.slug} value={f.slug}>{f.title}</option>
           ))}
         </select>

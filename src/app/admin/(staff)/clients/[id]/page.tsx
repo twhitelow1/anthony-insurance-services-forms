@@ -10,7 +10,6 @@ import { SalesforceBadge, SystemLink, LA_COMPANY_HINT } from "@/components/clien
 import { requireStaff } from "@/lib/auth/session";
 import { defaultBrand } from "@/lib/brands";
 import {
-  clientGhlContactId,
   contactEmailsOf,
   getClient,
   listAccountContacts,
@@ -85,14 +84,13 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
   const flash = await readFlash(sp.f);
 
   const activityPaging = pageState(sp, 25, "activity");
-  const [people, apps, drafts, events, eventTotal, lastSfEvent, ghlContactId, l, settings, duplicateOf] = await Promise.all([
+  const [people, apps, drafts, events, eventTotal, lastSfEvent, l, settings, duplicateOf] = await Promise.all([
     listAccountContacts(client.id),
     listClientApplications(client.id),
     listClientDrafts(client.id),
     listClientEvents(client.id, { limit: activityPaging.pageSize, offset: activityPaging.offset }),
     countClientEvents(client.id),
     lastSalesforceEvent(client.id),
-    clientGhlContactId(client.id),
     links(),
     getSettings(),
     client.possibleDuplicateOf ? getClient(client.possibleDuplicateOf) : Promise.resolve(undefined),
@@ -149,7 +147,8 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             <span>Salesforce:</span>
             {client.sfAccountId && l.salesforce("Account", client.sfAccountId) ? (
               <a href={l.salesforce("Account", client.sfAccountId)!} target="_blank" rel="noopener" title="Open the Account in Salesforce" className="hover:opacity-80">
-                <SalesforceBadge status={client.sfStatus} title={client.sfLastError} />
+                <SalesforceBadge status={client.sfStatus} title={client.sfLastError} />{" "}
+                <span className="btn-link text-xs">Open ↗</span>
               </a>
             ) : (
               <SalesforceBadge status={client.sfStatus} title={client.sfLastError} />
@@ -157,7 +156,7 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             <span className="ml-2">Lead Alchemist Company:</span>
             {client.ghlCompanyId && l.ghlCompany(client.ghlCompanyId) ? (
               <a href={l.ghlCompany(client.ghlCompanyId)!} target="_blank" rel="noopener" title={LA_COMPANY_HINT} className="hover:opacity-80">
-                <span className="badge badge-success">Linked</span>
+                <span className="badge badge-success">Linked</span> <span className="btn-link text-xs">Open ↗</span>
               </a>
             ) : (
               <span className={`badge ${client.ghlCompanyId ? "badge-success" : "badge-neutral"}`}>{client.ghlCompanyId ? "Linked" : "Not linked"}</span>
@@ -165,22 +164,17 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             {client.sfSyncedAt && <span className="text-xs text-[var(--muted)]">Last synced {fmtDate(client.sfSyncedAt)}</span>}
           </p>
         </div>
-        {client.primaryEmail && (
-          <form action={userModeAction}>
-            <input type="hidden" name="email" value={client.primaryEmail} />
-            <button className="btn-secondary">View portal as the primary contact</button>
-          </form>
-        )}
       </div>
 
-      <div className="mb-6 flex flex-wrap gap-2">
-        <SystemLink href={l.salesforce("Account", client.sfAccountId)} missing="Not linked to a Salesforce Account yet. Use Sync to Salesforce.">
-          View Account in Salesforce
-        </SystemLink>
-        {client.ghlCompanyId && (
-          <SystemLink title={LA_COMPANY_HINT} href={l.ghlCompany(client.ghlCompanyId)} missing="">
-            View Company in Lead Alchemist
-          </SystemLink>
+      {/* Main actions; the rest are under "More actions" (Oct 26 call: fewer buttons). Salesforce and Lead Alchemist open from the badges above. */}
+      <div className="mb-6 flex flex-wrap items-start gap-2">
+        {client.sfAccountId && (
+          <form action={refreshFromSalesforceAction}>
+            <input type="hidden" name="id" value={client.id} />
+            <button className="btn-secondary" disabled={!sfConnected} title="Read the Salesforce Account and contacts. Nothing in AIS Connect is overwritten.">
+              Refresh from Salesforce
+            </button>
+          </form>
         )}
         {laConnected && (
           <form action={addToLeadAlchemistAction} className="flex flex-wrap items-center gap-2">
@@ -194,64 +188,64 @@ export default async function AccountPage({ params, searchParams }: PageProps<"/
             </label>
           </form>
         )}
-        {!client.ghlCompanyId && (
-          laConnected && (
-            <>
-              <details className="text-sm">
-                <summary className="btn-secondary cursor-pointer list-none">Link to an existing Company</summary>
-                <form action={linkAccountCompanyAction} className="card mt-2 space-y-2 !p-3">
-                  <input type="hidden" name="id" value={client.id} />
-                  {companySuggestions.length > 0 && (
-                    <label className="block">
-                      <span className="field-label">Lead Alchemist Companies that look like this account</span>
-                      <select name="businessId" className="input">
-                        <option value="">Choose…</option>
-                        {companySuggestions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.why})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <label className="block">
-                    <span className="field-label">{companySuggestions.length ? "Or paste" : "Paste"} the Company&apos;s Lead Alchemist address or ID</span>
-                    <input name="business" className="input" placeholder="The Company’s Lead Alchemist address or ID" maxLength={300} />
-                  </label>
-                  <p className="text-xs text-[var(--muted)]">Links this account to it; contacts already in Lead Alchemist are added to the Company. Nothing else changes.</p>
-                  <button className="btn-primary">Link</button>
-                </form>
-              </details>
-            </>
-          )
-        )}
-        <SystemLink href={l.ghlContact(ghlContactId)} missing="Not linked to a Lead Alchemist contact yet.">
-          View primary contact in Lead Alchemist
-        </SystemLink>
-        {client.sfAccountId && (
-          <form action={refreshFromSalesforceAction}>
-            <input type="hidden" name="id" value={client.id} />
-            <button className="btn-secondary" disabled={!sfConnected} title="Read the Salesforce Account and contacts. Nothing in AIS Connect is overwritten.">
-              Refresh from Salesforce
-            </button>
-          </form>
-        )}
-        {laConnected && people.some((p) => p.ghlContactId) && (
-          <form action={refreshContactsAction}>
-            <input type="hidden" name="id" value={client.id} />
-            <button className="btn-secondary" title="Read each linked contact's email and phone from Salesforce and Lead Alchemist">Check contact details</button>
-          </form>
-        )}
-        <form action={syncClientAction}>
-          <input type="hidden" name="id" value={client.id} />
-          <button
-            className="btn-secondary"
-            disabled={!sfReady}
-            title={sfReady ? "Send every submitted application to Salesforce now" : "Salesforce sync is off or not connected (Admin → Settings)"}
-          >
-            Send applications to Salesforce
-          </button>
-        </form>
+        <details className="text-sm">
+          <summary className="btn-secondary cursor-pointer list-none">More actions ▾</summary>
+          <div className="card mt-2 flex max-w-xl flex-col items-start gap-2 !p-3">
+            {laConnected && people.some((p) => p.ghlContactId) && (
+              <form action={refreshContactsAction}>
+                <input type="hidden" name="id" value={client.id} />
+                <button className="btn-secondary" title="Read each linked contact's email and phone from Salesforce and Lead Alchemist">Check contact details</button>
+              </form>
+            )}
+            <form action={syncClientAction}>
+              <input type="hidden" name="id" value={client.id} />
+              <button
+                className="btn-secondary"
+                disabled={!sfReady}
+                title={sfReady ? "Send every submitted application to Salesforce now" : "Salesforce sync is off or not connected (Admin → Settings)"}
+              >
+                Send applications to Salesforce
+              </button>
+            </form>
+            {client.primaryEmail && (
+              <form action={userModeAction}>
+                <input type="hidden" name="email" value={client.primaryEmail} />
+                <button className="btn-secondary">View portal as the primary contact</button>
+              </form>
+            )}
+            {!client.ghlCompanyId && (
+              laConnected && (
+                <>
+                  <details className="text-sm">
+                    <summary className="btn-secondary cursor-pointer list-none">Link to an existing Company</summary>
+                    <form action={linkAccountCompanyAction} className="card mt-2 space-y-2 !p-3">
+                      <input type="hidden" name="id" value={client.id} />
+                      {companySuggestions.length > 0 && (
+                        <label className="block">
+                          <span className="field-label">Lead Alchemist Companies that look like this account</span>
+                          <select name="businessId" className="input">
+                            <option value="">Choose…</option>
+                            {companySuggestions.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} ({c.why})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="block">
+                        <span className="field-label">{companySuggestions.length ? "Or paste" : "Paste"} the Company&apos;s Lead Alchemist address or ID</span>
+                        <input name="business" className="input" placeholder="The Company’s Lead Alchemist address or ID" maxLength={300} />
+                      </label>
+                      <p className="text-xs text-[var(--muted)]">Links this account to it; contacts already in Lead Alchemist are added to the Company. Nothing else changes.</p>
+                      <button className="btn-primary">Link</button>
+                    </form>
+                  </details>
+                </>
+              )
+            )}
+          </div>
+        </details>
       </div>
 
       <div className="mb-4">

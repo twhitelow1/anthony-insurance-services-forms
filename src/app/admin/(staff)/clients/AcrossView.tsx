@@ -240,15 +240,20 @@ export async function AcrossView({ sp, q, flash }: { sp: Record<string, string |
         <SubmitButton formAction={accountsToLeadAlchemistAction} className="btn-primary" disabled={!laOn} title={laOn ? "Company (linked, same name, or new) and its contacts" : "Connect Lead Alchemist first"}>
           Sync selected to Lead Alchemist (Company + contacts)
         </SubmitButton>
-        <SubmitButton formAction={accountsToSalesforceAction} className="btn-secondary" disabled={!sfOn} title={sfOn ? "Account (linked, same name, or new) with its contacts under it" : "Connect Salesforce first"}>
-          Link or create selected in Salesforce
-        </SubmitButton>
-        <SubmitButton formAction={linkSuggestedAction} className="btn-secondary" title="Only links to the suggested matches; nothing is created anywhere">
-          Link suggested matches only
-        </SubmitButton>
-        <SubmitButton formAction={openMergeAction} className="btn-secondary" title="Tick 2 to 4 rows that are the same business: compare them side by side and pick what stays">
-          Compare &amp; merge selected
-        </SubmitButton>
+        <details className="relative">
+          <summary className="btn-secondary cursor-pointer list-none">More actions ▾</summary>
+          <div className="card absolute z-10 mt-2 flex w-72 flex-col items-stretch gap-2 !p-3">
+            <SubmitButton formAction={accountsToSalesforceAction} className="btn-secondary" disabled={!sfOn} title={sfOn ? "Account (linked, same name, or new) with its contacts under it" : "Connect Salesforce first"}>
+              Link or create selected in Salesforce
+            </SubmitButton>
+            <SubmitButton formAction={linkSuggestedAction} className="btn-secondary" title="Only links to the suggested matches; nothing is created anywhere">
+              Link suggested matches only
+            </SubmitButton>
+            <SubmitButton formAction={openMergeAction} className="btn-secondary" title="Tick 2 to 4 rows that are the same business: compare them side by side and pick what stays">
+              Compare &amp; merge selected
+            </SubmitButton>
+          </div>
+        </details>
         <label className="flex items-center gap-2" title="Without this, a suggested match is ignored and a new record is made when nothing has the same name">
           <input type="checkbox" name="useSuggested" value="yes" defaultChecked /> Use suggested matches (link instead of creating)
         </label>

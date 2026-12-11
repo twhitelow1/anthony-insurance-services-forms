@@ -49,6 +49,14 @@ describe("applications CRUD", () => {
     expect((await searchApplications({ q: "Bounce Barn Two" })).map((a) => a.id)).toContain(app.id);
   });
 
+  it("filters by a category's forms", async () => {
+    const app = await createApplication(form, answers({ legal_business_name: "Category Barn" }), {});
+    const facility = await searchApplications({ q: "Category Barn", forms: ["sports-facility-application", "boxing-gym-application"] });
+    expect(facility.map((a) => a.id)).toContain(app.id);
+    expect((await searchApplications({ q: "Category Barn", forms: ["larp-event-application"] })).map((a) => a.id)).not.toContain(app.id);
+    expect(await searchApplications({ q: "Category Barn", forms: [] })).toEqual([]);
+  });
+
   it("deletes an application with its documents and log", async () => {
     const app = await createApplication(form, answers(), {});
     await createApplicationPdf(form, app);
