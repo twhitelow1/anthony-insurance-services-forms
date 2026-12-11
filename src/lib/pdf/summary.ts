@@ -14,6 +14,7 @@ import {
 } from "@/lib/forms/types";
 import type { Application } from "@/lib/db/schema";
 import { embedSignature } from "@/lib/pdf/signature";
+import { plainText } from "@/lib/forms/links";
 
 /**
  * The application as a carrier-ready PDF, for forms that have no carrier PDF of
@@ -272,7 +273,8 @@ function representations(form: FormDefinition, values: FormValues): string[] {
   return last.fields
     .filter((f) => f.type === "content" && f.variant !== "subheading" && isVisible(f, values))
     .flatMap((f) => (f.type === "content" ? [f.title ?? "", ...(Array.isArray(f.body) ? f.body : f.body ? [f.body] : [])] : []))
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(plainText);
 }
 
 export async function buildApplicationPdf(form: FormDefinition, app: Application): Promise<Uint8Array> {

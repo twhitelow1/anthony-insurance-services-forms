@@ -4,6 +4,7 @@ import { fmtDate } from "@/components/portal";
 import { requireStaff } from "@/lib/auth/session";
 import { libraryPath, listLibrary } from "@/lib/library";
 import { deleteLibraryFileAction, updateLibraryFileAction, uploadLibraryFileAction } from "./actions";
+import { RESOURCE_TARGETS } from "@/lib/resources";
 
 export const metadata = { title: "Documents | AIS Connect" };
 
@@ -19,6 +20,15 @@ function FormPicker({ selected }: { selected: string[] }) {
           <label key={f.slug} className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="forms" value={f.slug} defaultChecked={selected.includes(f.slug)} />
             {f.title}
+          </label>
+        ))}
+      </div>
+      <p className="field-label mt-3">Or on an applicant resource page (linked from the applications)</p>
+      <div className="grid gap-1 sm:grid-cols-2">
+        {RESOURCE_TARGETS.map((t) => (
+          <label key={t.value} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="forms" value={t.value} defaultChecked={selected.includes(t.value)} />
+            {t.label}
           </label>
         ))}
       </div>

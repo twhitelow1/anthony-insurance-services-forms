@@ -15,6 +15,7 @@ import {
 import { SignaturePad } from "./SignaturePad";
 import { FileUpload } from "./FileUpload";
 import { Tooltip } from "./Tooltip";
+import { RichText } from "./RichText";
 
 const WIDTH = { full: "sm:col-span-6", half: "sm:col-span-3", third: "sm:col-span-2" } as const;
 
@@ -66,7 +67,7 @@ function Shell({
       {children}
       {field.hint && (
         <p id={hintId} className="mt-1 text-sm text-[var(--muted)]">
-          {field.hint}
+          <RichText text={field.hint} />
         </p>
       )}
       {error && (
@@ -309,7 +310,7 @@ export function Content({ block, onRemove }: { block: ContentBlock; onRemove?: (
         </div>
         {body.map((b) => (
           <p key={b} className="text-sm text-[var(--muted)]">
-            {b}
+            <RichText text={b} />
           </p>
         ))}
       </div>
@@ -321,13 +322,13 @@ export function Content({ block, onRemove }: { block: ContentBlock; onRemove?: (
       {body.length > 1 && block.bodyStyle !== "paragraphs" ? (
         <ol className="list-decimal space-y-1 pl-5">
           {body.map((b) => (
-            <li key={b}>{b}</li>
+            <li key={b}><RichText text={b} /></li>
           ))}
         </ol>
       ) : (
         <div className="space-y-2">
           {body.map((b) => (
-            <p key={b}>{b}</p>
+            <p key={b}><RichText text={b} /></p>
           ))}
         </div>
       )}

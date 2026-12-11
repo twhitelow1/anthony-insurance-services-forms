@@ -70,7 +70,7 @@ export default async function FormPage({ params, searchParams }: PageProps<"/for
           </ul>
         </aside>
       )}
-      <FormWizard slug={slug} canTest={canTest} />
+      <FormWizard slug={slug} canTest={canTest} brand={brand?.id} />
     </main>
   );
 }
