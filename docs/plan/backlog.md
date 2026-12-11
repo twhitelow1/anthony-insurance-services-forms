@@ -219,6 +219,7 @@ Today staff can download an Outlook draft to the carrier with the filled PDF att
 - ⬜ Idea (later, low priority): email change requests to an AIS Connect inbox (e.g. a Resend receiving address); each request becomes a draft PR with a preview link, live only after Todd says merge.
 - ✅ Sport event and single event forms: same questions, AIS and martial arts branding (each shows its own logo from its link).
 - ✅ Test submissions don't email the applicant.
+- 🟡 Renewal fields on Lead Alchemist contacts (Last Date of Coverage, FLD and American Specialty renewal links) from the Salesforce Account, with a dry-run page. Built; waiting on the live dry run and the Lead Alchemist field check.
 - ⬜ Duplicate accounts found in the call: staff merge them with Compare & merge and set the current owner as primary contact.
 - ⬜ Ideas from the call (not started): policies bought outside the forms still entered in Salesforce by hand; follow-up for new leads who don't re-engage; attaching PDFs to Salesforce from AIS Connect instead of from Outlook; Salesforce storage running low.
 

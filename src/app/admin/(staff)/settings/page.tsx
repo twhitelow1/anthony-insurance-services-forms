@@ -90,6 +90,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
             { href: "/admin/lead-alchemist", title: "Lead Alchemist setup", text: "The connection, and every Lead Alchemist pipeline and stage." },
             { href: "/admin/import", title: "Import old applications", text: "Bring past Lead Alchemist form and survey submissions into AIS Connect as applications." },
             { href: "/admin/settings/company-fields", title: "Company fields", text: "Which Salesforce Account field fills in each Lead Alchemist Company field on every sync." },
+            { href: "/admin/settings/renewal-fields", title: "Renewal fields", text: "The policy expiration date and renewal link on each Lead Alchemist contact, with a dry run that changes nothing." },
             { href: "/admin/changes", title: "Change log", text: "Every change a sync made or saw on each person, field by field, with when and who." },
             { href: "/admin/sync-reports", title: "Sync reports", text: "The result of every bulk sync: what was done, skipped, in conflict or failed." },
           ].map((t) => (
